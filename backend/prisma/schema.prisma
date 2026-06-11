@@ -1,0 +1,174 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  CUSTOMER
+  PARTNER
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+model User {
+  id               String            @id @default(uuid())
+  email            String            @unique
+  phone            String?           @unique
+  password         String
+  name             String
+  role             Role              @default(CUSTOMER)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  
+  // Relations
+  vehicles         Vehicle[]
+  customerBookings Booking[]         @relation("CustomerBookings")
+  partnerProfile   PartnerProfile?
+  orders           Order[]
+  subscriptions    UserSubscription[]
+  notifications    Notification[]
+}
+
+model Vehicle {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  make         String
+  model        String
+  licensePlate String    @unique
+  color        String
+  year         Int
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  bookings     Booking[]
+}
+
+model PartnerProfile {
+  id              String         @id @default(uuid())
+  partnerId       String         @unique
+  partner         User           @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  isActive        Boolean        @default(false)
+  isAvailable     Boolean        @default(true)
+  latitude        Float?
+  longitude       Float?
+  equipmentStatus String?        // JSON string storing status checklist
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  bookings        Booking[]
+}
+
+model Booking {
+  id            String         @id @default(uuid())
+  customerId    String
+  customer      User           @relation("CustomerBookings", fields: [customerId], references: [id])
+  partnerId     String?
+  partner       PartnerProfile? @relation(fields: [partnerId], references: [id])
+  vehicleId     String
+  vehicle       Vehicle        @relation(fields: [vehicleId], references: [id])
+  status        BookingStatus  @default(PENDING)
+  totalAmount   Float
+  paymentStatus PaymentStatus  @default(PENDING)
+  paymentId     String?        // Razorpay payment ID
+  orderId       String?        // Razorpay order ID
+  serviceLat    Float
+  serviceLng    Float
+  scheduledAt   DateTime       @default(now())
+  completedAt   DateTime?
+  rating        Int?
+  reviewContent String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Product {
+  id          String      @id @default(uuid())
+  name        String
+  description String
+  price       Float
+  imageUrl    String?
+  stock       Int         @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  orderItems  OrderItem[]
+}
+
+model Order {
+  id            String        @id @default(uuid())
+  customerId    String
+  customer      User          @relation(fields: [customerId], references: [id])
+  totalAmount   Float
+  paymentStatus PaymentStatus @default(PENDING)
+  paymentId     String?
+  status        String        @default("PENDING") // PENDING, SHIPPED, DELIVERED
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  orderItems    OrderItem[]
+}
+
+model OrderItem {
+  id        String   @id @default(uuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  quantity  Int
+  price     Float
+}
+
+model SubscriptionBundle {
+  id            String             @id @default(uuid())
+  name          String
+  description   String
+  price         Float
+  washesCount   Int                // Number of washes permitted
+  validityDays  Int                // Validity in days
+  createdAt     DateTime           @default(now())
+  subscriptions UserSubscription[]
+}
+
+model UserSubscription {
+  id             String             @id @default(uuid())
+  userId         String
+  user           User               @relation(fields: [userId], references: [id])
+  bundleId       String
+  bundle         SubscriptionBundle @relation(fields: [bundleId], references: [id])
+  status         SubscriptionStatus @default(ACTIVE)
+  remainingWashes Int
+  endsAt         DateTime
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
